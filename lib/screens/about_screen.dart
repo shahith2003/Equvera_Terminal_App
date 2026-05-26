@@ -25,7 +25,7 @@ class AboutScreen extends StatelessWidget {
             ),
             child: Column(
               children: [
-                Icon(Icons.terminal, size: 56, color: AppColors.primary),
+                const Icon(Icons.terminal, size: 56, color: AppColors.primary),
                 const SizedBox(height: 12),
                 Text(
                   'EQUVERA',
@@ -105,7 +105,7 @@ class AboutScreen extends StatelessWidget {
           ]),
 
           const SizedBox(height: 32),
-          Center(
+          const Center(
             child: Text(
               '© 2024 Equvera. All rights reserved.',
               style: TextStyle(

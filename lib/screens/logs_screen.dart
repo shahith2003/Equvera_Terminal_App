@@ -40,9 +40,9 @@ class _LogsScreenState extends State<LogsScreen> {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: AppColors.surfaceVariant,
-        title: Text('Clear Logs',
+        title: const Text('Clear Logs',
             style: TextStyle(color: AppColors.inputText)),
-        content: Text('Delete all connection logs?',
+        content: const Text('Delete all connection logs?',
             style: TextStyle(color: AppColors.labelText)),
         actions: [
           TextButton(
@@ -50,7 +50,7 @@ class _LogsScreenState extends State<LogsScreen> {
               child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Clear', style: TextStyle(color: AppColors.errorText)),
+            child: const Text('Clear', style: TextStyle(color: AppColors.errorText)),
           ),
         ],
       ),
@@ -98,12 +98,12 @@ class _LogsScreenState extends State<LogsScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.article_outlined,
+            const Icon(Icons.article_outlined,
                 size: 48, color: AppColors.border),
             const SizedBox(height: 12),
             Text('No logs yet', style: AppTheme.headingStyle()),
             const SizedBox(height: 6),
-            Text(
+            const Text(
               'Logs are recorded when you connect to servers',
               style: TextStyle(color: AppColors.labelText),
             ),

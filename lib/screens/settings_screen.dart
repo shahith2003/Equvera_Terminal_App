@@ -162,10 +162,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(label,
             style: const TextStyle(color: AppColors.inputText, fontSize: 14)),
         subtitle: Text(subtitle,
-            style: TextStyle(color: AppColors.labelText, fontSize: 12)),
+            style: const TextStyle(color: AppColors.labelText, fontSize: 12)),
         value: value,
         onChanged: onChanged,
-        activeColor: AppColors.primary,
+        activeThumbColor: AppColors.primary,
       ),
     );
   }

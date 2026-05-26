@@ -135,14 +135,14 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         title: Text('Delete Session',
             style: GoogleFonts.rajdhani(color: AppColors.inputText)),
         content: Text('Delete "$sessionName"?',
-            style: TextStyle(color: AppColors.labelText)),
+            style: const TextStyle(color: AppColors.labelText)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
               child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete',
+            child: const Text('Delete',
                 style: TextStyle(color: AppColors.errorText)),
           ),
         ],
@@ -151,6 +151,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     if (confirmed == true && mounted) {
       await context.read<AppState>().deleteSession(sessionId);
       _showSnackBar('Session deleted');
+      _resetForm();
     }
   }
 
@@ -223,11 +224,11 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
   AppBar _buildAppBar() {
     return AppBar(
-      title: Row(
+      title: const Row(
         children: [
           Icon(Icons.terminal, color: AppColors.primary, size: 22),
-          const SizedBox(width: 8),
-          const Text('EQUVERA TERMINAL'),
+          SizedBox(width: 8),
+          Text('EQUVERA TERMINAL'),
         ],
       ),
       actions: [
@@ -365,6 +366,22 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                 ),
               ),
             ]),
+            if (_editingSessionId != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _deleteSession(_editingSessionId!, _nameCtrl.text),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('DELETE SESSION'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.surface,
+                    foregroundColor: AppColors.errorText,
+                    side: BorderSide(color: AppColors.errorText.withAlpha(150)),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -398,7 +415,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
   Widget _buildProtocolDropdown() {
     return DropdownButtonFormField<String>(
-      value: _protocol,
+      initialValue: _protocol,
       onChanged: (val) {
         if (val == null) return;
         setState(() {
@@ -408,11 +425,11 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       },
       dropdownColor: AppColors.surfaceVariant,
       style: const TextStyle(color: AppColors.inputText, fontSize: 14),
-      decoration: InputDecoration(
+      decoration: const InputDecoration(
         labelText: 'Protocol',
-        prefixIcon: const Icon(Icons.cable, size: 18),
+        prefixIcon: Icon(Icons.cable, size: 18),
         contentPadding:
-        const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       ),
       items: _protocols.map((p) {
         return DropdownMenuItem(
@@ -429,11 +446,11 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.dns_outlined, size: 54, color: AppColors.border),
+            const Icon(Icons.dns_outlined, size: 54, color: AppColors.border),
             const SizedBox(height: 16),
             Text('No saved sessions', style: AppTheme.headingStyle()),
             const SizedBox(height: 6),
-            Text(
+            const Text(
               'Tap + NEW CONNECTION to add one',
               style: TextStyle(color: AppColors.labelText, fontSize: 13),
             ),
@@ -458,7 +475,6 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                 session: session,
                 onConnect: () => _connectToSession(session),
                 onEdit: () => _editSession(session),
-                onDelete: () => _deleteSession(session.id, session.name),
               );
             },
           ),

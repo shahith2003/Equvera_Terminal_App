@@ -18,14 +18,14 @@ class TouchToolbar extends StatelessWidget {
   // VT100/ANSI escape sequences are used for arrow keys.
 
   static final List<_KeyDef> _keys = [
-    _KeyDef('ESC', [0x1B]),              // Escape
-    _KeyDef('TAB', [0x09]),              // Tab
-    _KeyDef('CTRL', [0x03]),             // Ctrl-C (interrupt)
-    _KeyDef('↑', [0x1B, 0x5B, 0x41]),   // Arrow Up (ESC [ A)
-    _KeyDef('↓', [0x1B, 0x5B, 0x42]),   // Arrow Down (ESC [ B)
-    _KeyDef('←', [0x1B, 0x5B, 0x44]),   // Arrow Left (ESC [ D)
-    _KeyDef('→', [0x1B, 0x5B, 0x43]),   // Arrow Right (ESC [ C)
-    _KeyDef('↵', [0x0D]),               // Enter (carriage return)
+    const _KeyDef('ESC', [0x1B]),              // Escape
+    const _KeyDef('TAB', [0x09]),              // Tab
+    const _KeyDef('CTRL', [0x03]),             // Ctrl-C (interrupt)
+    const _KeyDef('↑', [0x1B, 0x5B, 0x41]),   // Arrow Up (ESC [ A)
+    const _KeyDef('↓', [0x1B, 0x5B, 0x42]),   // Arrow Down (ESC [ B)
+    const _KeyDef('←', [0x1B, 0x5B, 0x44]),   // Arrow Left (ESC [ D)
+    const _KeyDef('→', [0x1B, 0x5B, 0x43]),   // Arrow Right (ESC [ C)
+    const _KeyDef('↵', [0x0D]),               // Enter (carriage return)
   ];
 
   @override
@@ -78,7 +78,7 @@ class _KeyButton extends StatelessWidget {
         child: Center(
           child: Text(
             label,
-            style: TextStyle(
+            style: const TextStyle(
               color: AppColors.primary,
               fontSize: 13,
               fontWeight: FontWeight.w600,

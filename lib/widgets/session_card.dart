@@ -10,14 +10,12 @@ class SessionCard extends StatelessWidget {
   final SessionModel session;
   final VoidCallback onConnect;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
 
   const SessionCard({
     super.key,
     required this.session,
     required this.onConnect,
     required this.onEdit,
-    required this.onDelete,
   });
 
   /// Icon for the protocol type.
@@ -84,7 +82,7 @@ class SessionCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       session.protocol,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11,
                         color: AppColors.labelText,
                         letterSpacing: 0.8,
@@ -102,12 +100,6 @@ class SessionCard extends StatelessWidget {
                     onPressed: onEdit,
                     color: AppColors.labelText,
                     tooltip: 'Edit',
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    onPressed: onDelete,
-                    color: AppColors.errorText.withAlpha(180),
-                    tooltip: 'Delete',
                   ),
                   IconButton(
                     icon: const Icon(Icons.play_arrow_rounded, size: 22),

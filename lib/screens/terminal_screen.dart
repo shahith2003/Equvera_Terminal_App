@@ -35,9 +35,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
   final FocusNode _inputFocus = FocusNode();
 
   svc.ConnectionState _connState = svc.ConnectionState.disconnected;
-  String _statusMessage = '';
-  List<TerminalLine> _lines = [];
-  List<String> _commandHistory = [];    // Up/down to recall previous commands
+  final List<TerminalLine> _lines = [];
+  final List<String> _commandHistory = [];    // Up/down to recall previous commands
   int _historyIndex = -1;
   double _fontSize = 13;
   bool _showTimestamps = false;
@@ -76,7 +75,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
     _telnet.onStateChanged = (state, message) {
       setState(() {
         _connState = state;
-        _statusMessage = message;
       });
       // Log state changes to persistent logs
       LocalStorage.appendLog('${widget.session.name} - $message');
@@ -286,7 +284,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               value: 'reconnect',
               child: Text('Reconnect'),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
               value: 'disconnect',
               child: Text('Disconnect',
                   style: TextStyle(color: AppColors.errorText)),
@@ -300,7 +298,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   Widget _buildInputRow() {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppColors.surface,
         border: Border(
           top: BorderSide(color: AppColors.border),

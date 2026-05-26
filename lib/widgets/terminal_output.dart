@@ -163,7 +163,7 @@ class _TerminalOutputState extends State<TerminalOutput> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.terminal, size: 48, color: AppColors.primaryFaint),
+          const Icon(Icons.terminal, size: 48, color: AppColors.primaryFaint),
           const SizedBox(height: 12),
           Text(
             'TERMINAL READY',
