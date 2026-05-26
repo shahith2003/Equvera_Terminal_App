@@ -1,0 +1,51 @@
+name: equvera_terminal
+description: Equvera Terminal Client - Industrial Telnet/TCP Terminal for Android
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Local storage for saving sessions and settings
+  shared_preferences: ^2.2.2
+
+  # Icons
+  cupertino_icons: ^1.0.6
+
+  # UUID generation for session IDs
+  uuid: ^4.3.3
+
+  # State management
+  provider: ^6.1.2
+
+  # File export / path handling
+  path_provider: ^2.1.2
+
+  # Permission handling for file export
+  permission_handler: ^11.3.0
+
+  # Share files (export logs)
+  share_plus: ^7.2.2
+
+  # Google Fonts for monospace terminal font
+  google_fonts: ^6.2.1
+
+  # Intl for timestamp formatting
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_icons:
+  android: true
+  image_path: "Assets/Image/Equvera_TC_App_Logo.png"
+
+flutter:
+  uses-material-design: true
