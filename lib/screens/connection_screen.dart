@@ -60,12 +60,97 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       _showSnackBar('SSH is not yet supported. Coming soon!', isError: true);
       return;
     }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TerminalScreen(session: session),
+    if (session.password.isNotEmpty) {
+      _askPassword(session);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => TerminalScreen(session: session)),
+      );
+    }
+  }
+
+  Future<void> _askPassword(SessionModel session) async {
+    final controller = TextEditingController();
+    bool obscure = true;
+    String? errorText;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surfaceVariant,
+          title: Row(
+            children: [
+              Icon(Icons.lock_outline, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                session.name,
+                style: TextStyle(
+                  color: AppColors.inputText,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Enter password to connect',
+                style: TextStyle(color: AppColors.labelText, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: controller,
+                obscureText: obscure,
+                autofocus: true,
+                style: const TextStyle(color: AppColors.inputText),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  errorText: errorText,
+                  prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                      size: 18,
+                    ),
+                    onPressed: () => setDialogState(() => obscure = !obscure),
+                    color: AppColors.iconColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (controller.text == session.password) {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TerminalScreen(session: session),
+                    ),
+                  );
+                } else {
+                  setDialogState(() => errorText = 'Incorrect password');
+                }
+              },
+              child: const Text('CONNECT'),
+            ),
+          ],
+        ),
       ),
     );
+    controller.dispose();
   }
 
   void _connectFromForm() {
