@@ -1,7 +1,4 @@
 // screens/terminal_screen.dart
-// Full-screen terminal after connecting to a server.
-// Shows live output, accepts user input, and provides touch toolbar.
-
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -14,17 +11,16 @@ import '../models/session_model.dart';
 import '../models/terminal_line.dart';
 import '../services/telnet_service.dart' as svc;
 import '../services/app_state.dart';
+import '../services/theme_state.dart';
 import '../storage/local_storage.dart';
-import '../utils/app_theme.dart';
-import '../widgets/terminal_output.dart';
 import '../widgets/touch_toolbar.dart';
 import '../widgets/status_indicator.dart';
+import '../services/cursor_tracker.dart';
+import '../widgets/touch_terminal.dart';
 
 class TerminalScreen extends StatefulWidget {
   final SessionModel session;
-
   const TerminalScreen({super.key, required this.session});
-
   @override
   State<TerminalScreen> createState() => _TerminalScreenState();
 }
@@ -32,71 +28,75 @@ class TerminalScreen extends StatefulWidget {
 class _TerminalScreenState extends State<TerminalScreen> {
   final svc.TelnetService _telnet = svc.TelnetService();
   final TextEditingController _inputCtrl = TextEditingController();
+  final CursorTracker _cursorTracker = CursorTracker();
   final FocusNode _inputFocus = FocusNode();
 
   svc.ConnectionState _connState = svc.ConnectionState.disconnected;
   final List<TerminalLine> _lines = [];
-  final List<String> _commandHistory = [];    // Up/down to recall previous commands
+  final List<String> _commandHistory = [];
   int _historyIndex = -1;
-  double _fontSize = 13;
   bool _showTimestamps = false;
-  bool _darkMode = true;
   bool _showInput = true;
 
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    _showTimestamps = context.read<AppState>().settings.showTimestamps;
     _setupTelnet();
-    // Auto-connect when screen opens
     WidgetsBinding.instance.addPostFrameCallback((_) => _connect());
-  }
-
-  void _loadSettings() {
-    final settings = context.read<AppState>().settings;
-    _fontSize = settings.fontSize;
-    _showTimestamps = settings.showTimestamps;
-    _darkMode = settings.darkMode;
   }
 
   void _setupTelnet() {
     _telnet.onDataReceived = (data) {
-      // Split on newlines and add each as a terminal line
-      final lines = data.split(RegExp(r'\r?\n'));
-      setState(() {
-        for (final line in lines) {
-          if (line.isNotEmpty) {
-            _lines.add(TerminalLine.received(line));
-          }
+      // Strip ANSI escape sequences before splitting into lines,
+      // but first check if this chunk is a full screen redraw.
+      final isRedraw = svc.TelnetService.containsClearScreen(data);
+
+      // Remove all ANSI escape codes (colors, cursor moves, clear screen)
+      // so they don't show up as garbled text.
+      final cleanedText = data.replaceAll(RegExp(r'\x1b\[[0-9;]*[a-zA-Z]'), '')
+          .replaceAll('\x1bc', '');
+
+      final lines = cleanedText.split(RegExp(r'\r?\n'));
+      final newLines = <TerminalLine>[];
+      for (final line in lines) {
+        if (line.isNotEmpty) {
+          newLines.add(TerminalLine.received(line));
         }
-      });
+      }
+
+      if (newLines.isNotEmpty) {
+        setState(() {
+          if (isRedraw) {
+            // Full screen redraw: replace the menu instead of appending below it
+            _lines
+              ..clear()
+              ..addAll(newLines);
+            _cursorTracker.reset();
+          } else {
+            _lines.addAll(newLines);
+            for (final _ in newLines) {
+              _cursorTracker.onNewLine();
+            }
+          }
+        });
+      }
     };
-
     _telnet.onStateChanged = (state, message) {
-      setState(() {
-        _connState = state;
-      });
-      // Log state changes to persistent logs
+      setState(() => _connState = state);
       LocalStorage.appendLog('${widget.session.name} - $message');
-
-      // Add system message to terminal
       _addSystemLine(message);
-
-      // If connected and username is set, send it
       if (state == svc.ConnectionState.connected &&
           widget.session.username.isNotEmpty) {
-        Future.delayed(const Duration(milliseconds: 500), () {
-          _telnet.sendCommand(widget.session.username);
-        });
+        Future.delayed(const Duration(milliseconds: 500),
+                () => _telnet.sendCommand(widget.session.username));
       }
     };
   }
 
   Future<void> _connect() async {
     final settings = context.read<AppState>().settings;
-    _addSystemLine(
-        'Connecting to ${widget.session.host}:${widget.session.port}...');
-
+    _addSystemLine('Connecting to ${widget.session.host}:${widget.session.port}...');
     await _telnet.connect(
       host: widget.session.host,
       port: widget.session.port,
@@ -106,29 +106,22 @@ class _TerminalScreenState extends State<TerminalScreen> {
     );
   }
 
-  void _addSystemLine(String text) {
-    setState(() => _lines.add(TerminalLine.system(text)));
-  }
+  void _addSystemLine(String text) =>
+      setState(() => _lines.add(TerminalLine.system(text)));
 
   void _sendCommand() {
     final cmd = _inputCtrl.text;
     if (cmd.isEmpty) return;
-
-    // Add to history
     _commandHistory.insert(0, cmd);
     _historyIndex = -1;
     if (_commandHistory.length > 50) _commandHistory.removeLast();
-
-    // Show in terminal as sent
     setState(() => _lines.add(TerminalLine.sent(cmd)));
-
-    // Send to server
     _telnet.sendCommand(cmd);
+    _cursorTracker.onCommandSent(); // update cursor position
     _inputCtrl.clear();
     _inputFocus.requestFocus();
   }
 
-  /// Navigate command history with up/down arrow direction.
   void _navigateHistory(bool goUp) {
     if (_commandHistory.isEmpty) return;
     setState(() {
@@ -141,25 +134,25 @@ class _TerminalScreenState extends State<TerminalScreen> {
         _inputCtrl.clear();
       } else {
         _inputCtrl.text = _commandHistory[_historyIndex];
-        _inputCtrl.selection = TextSelection.fromPosition(
-            TextPosition(offset: _inputCtrl.text.length));
+        _inputCtrl.selection =
+            TextSelection.fromPosition(TextPosition(offset: _inputCtrl.text.length));
       }
     });
   }
 
   void _clearTerminal() {
     setState(() => _lines.clear());
+    _cursorTracker.reset(); // reset cursor to top-left
     _addSystemLine('Terminal cleared');
   }
 
   Future<void> _exportLogs() async {
     try {
       final content = _lines
-          .map((l) => '[${_formatTime(l.timestamp)}] ${l.text}')
+          .map((l) => '[${_fmt(l.timestamp)}] ${l.text}')
           .join('\n');
       final dir = await getTemporaryDirectory();
-      final file = File(
-          '${dir.path}/equvera_terminal_${DateTime.now().millisecondsSinceEpoch}.txt');
+      final file = File('${dir.path}/equvera_${DateTime.now().millisecondsSinceEpoch}.txt');
       await file.writeAsString(content);
       await Share.shareXFiles([XFile(file.path)],
           text: 'Equvera Terminal Log - ${widget.session.name}');
@@ -168,7 +161,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
     }
   }
 
-  String _formatTime(DateTime dt) =>
+  String _fmt(DateTime dt) =>
       '${dt.hour.toString().padLeft(2, '0')}:'
           '${dt.minute.toString().padLeft(2, '0')}:'
           '${dt.second.toString().padLeft(2, '0')}';
@@ -186,48 +179,50 @@ class _TerminalScreenState extends State<TerminalScreen> {
     super.dispose();
   }
 
-  // ─── Build ───────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
+    final ts = context.read<ThemeState>();
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: _buildAppBar(),
+      backgroundColor: ts.terminalBackground,
+      appBar: _buildAppBar(ts),
       body: Column(
         children: [
-          // ── Terminal output area ───────────────────────────────────────────
           Expanded(
-            child: TerminalOutput(
+            child: TouchTerminal(
               lines: _lines,
-              fontSize: _fontSize,
               showTimestamps: _showTimestamps,
-              darkMode: _darkMode,
-              onFontSizeChanged: (size) => setState(() => _fontSize = size),
+              cursorTracker: _cursorTracker,
+              onTapMove: (bytes) {
+                // Send the calculated arrow key sequence to the server
+                _telnet.sendRaw(bytes);
+              },
+              onFontSizeChanged: (_) {},
             ),
           ),
-          // ── Special-key touch toolbar ──────────────────────────────────────
           TouchToolbar(
             onKeyPressed: (bytes, label) {
               if (bytes.length == 1 && bytes[0] == 0x0D) {
-                // Enter key
                 _sendCommand();
               } else {
+                // Track arrow key presses so cursor tracker stays accurate
+                if (label == '↑') _cursorTracker.onArrowKey('UP');
+                if (label == '↓') _cursorTracker.onArrowKey('DOWN');
+                if (label == '←') _cursorTracker.onArrowKey('LEFT');
+                if (label == '→') _cursorTracker.onArrowKey('RIGHT');
                 _telnet.sendRaw(bytes);
-                _addSystemLine('Sent: $label');
               }
             },
           ),
-          // ── Command input row ──────────────────────────────────────────────
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
-            child: _showInput ? _buildInputRow() : const SizedBox.shrink(),
+            child: _showInput ? _buildInputRow(ts) : const SizedBox.shrink(),
           ),
         ],
       ),
     );
   }
 
-  AppBar _buildAppBar() {
+  AppBar _buildAppBar(ThemeState ts) {
     return AppBar(
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_ios_new, size: 18),
@@ -236,15 +231,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            widget.session.name.toUpperCase(),
-            style: GoogleFonts.rajdhani(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 2,
-              color: AppColors.primary,
-            ),
-          ),
+          Text(widget.session.name.toUpperCase(),
+              style: GoogleFonts.rajdhani(
+                  fontSize: 14, fontWeight: FontWeight.w700,
+                  letterSpacing: 2, color: ts.appPrimary)),
           StatusIndicator(state: _connState, label: _statusLabel()),
         ],
       ),
@@ -252,9 +242,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
         IconButton(
           icon: const Icon(Icons.access_time, size: 20),
           tooltip: 'Toggle Timestamps',
-          onPressed: () =>
-              setState(() => _showTimestamps = !_showTimestamps),
-          color: _showTimestamps ? AppColors.primary : AppColors.iconColor,
+          onPressed: () => setState(() => _showTimestamps = !_showTimestamps),
+          color: _showTimestamps ? ts.appPrimary : ts.appIconColor,
         ),
         IconButton(
           icon: const Icon(Icons.cleaning_services_outlined, size: 20),
@@ -267,27 +256,18 @@ class _TerminalScreenState extends State<TerminalScreen> {
           onPressed: _exportLogs,
         ),
         PopupMenuButton<String>(
-          color: AppColors.surfaceVariant,
+          color: ts.appSurfaceVariant,
           onSelected: (val) {
             if (val == 'disconnect') _disconnect();
-            if (val == 'toggleInput') {
-              setState(() => _showInput = !_showInput);
-            }
+            if (val == 'toggleInput') setState(() => _showInput = !_showInput);
             if (val == 'reconnect') _connect();
           },
           itemBuilder: (_) => [
-            const PopupMenuItem(
-              value: 'toggleInput',
-              child: Text('Toggle Input Bar'),
-            ),
-            const PopupMenuItem(
-              value: 'reconnect',
-              child: Text('Reconnect'),
-            ),
-            const PopupMenuItem(
+            const PopupMenuItem(value: 'toggleInput', child: Text('Toggle Input Bar')),
+            const PopupMenuItem(value: 'reconnect', child: Text('Reconnect')),
+            PopupMenuItem(
               value: 'disconnect',
-              child: Text('Disconnect',
-                  style: TextStyle(color: AppColors.errorText)),
+              child: Text('Disconnect', style: TextStyle(color: ts.errorText)),
             ),
           ],
         ),
@@ -295,93 +275,71 @@ class _TerminalScreenState extends State<TerminalScreen> {
     );
   }
 
-  Widget _buildInputRow() {
+  Widget _buildInputRow(ThemeState ts) {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(
-          top: BorderSide(color: AppColors.border),
-        ),
+      decoration: BoxDecoration(
+        color: ts.appSurface,
+        border: Border(top: BorderSide(color: ts.appBorder)),
       ),
       child: Row(
         children: [
-          // Prompt symbol
           Padding(
             padding: const EdgeInsets.only(right: 6),
-            child: Text(
-              '\$',
-              style: GoogleFonts.jetBrainsMono(
-                color: AppColors.primary,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: Text('\$',
+                style: GoogleFonts.jetBrainsMono(
+                    color: ts.appPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
           ),
-          // Input field
           Expanded(
             child: TextField(
               controller: _inputCtrl,
               focusNode: _inputFocus,
               style: GoogleFonts.jetBrainsMono(
-                color: AppColors.inputText,
-                fontSize: _fontSize,
-              ),
-              decoration: const InputDecoration(
+                  color: ts.appInputText, fontSize: ts.terminalFontSize),
+              decoration: InputDecoration(
                 border: InputBorder.none,
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
                 hintText: 'Type command...',
-                hintStyle: TextStyle(color: AppColors.border),
+                hintStyle: TextStyle(color: ts.appBorder),
               ),
-              keyboardType: TextInputType.text,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _sendCommand(),
-              // Handle up/down arrows for history (only works with hardware keyboard)
-              onChanged: (_) => setState(() => _historyIndex = -1),
             ),
           ),
-          // History up
           GestureDetector(
             onTap: () => _navigateHistory(true),
-            child: Container(
+            child: Padding(
               padding: const EdgeInsets.all(8),
-              child: const Icon(Icons.arrow_upward, size: 18,
-                  color: AppColors.iconColor),
+              child: Icon(Icons.arrow_upward, size: 18, color: ts.appIconColor),
             ),
           ),
-          // History down
           GestureDetector(
             onTap: () => _navigateHistory(false),
-            child: Container(
+            child: Padding(
               padding: const EdgeInsets.all(8),
-              child: const Icon(Icons.arrow_downward, size: 18,
-                  color: AppColors.iconColor),
+              child: Icon(Icons.arrow_downward, size: 18, color: ts.appIconColor),
             ),
           ),
-          // Send button
           GestureDetector(
             onTap: _sendCommand,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
                 color: _connState == svc.ConnectionState.connected
-                    ? AppColors.primaryFaint
-                    : AppColors.surface,
+                    ? ts.appPrimaryFaint
+                    : ts.appSurface,
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: ts.appBorder),
               ),
-              child: Text(
-                'SEND',
-                style: GoogleFonts.rajdhani(
-                  color: _connState == svc.ConnectionState.connected
-                      ? AppColors.primary
-                      : AppColors.labelText,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  letterSpacing: 1,
-                ),
-              ),
+              child: Text('SEND',
+                  style: GoogleFonts.rajdhani(
+                    color: _connState == svc.ConnectionState.connected
+                        ? ts.appPrimary
+                        : ts.appLabelText,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13, letterSpacing: 1,
+                  )),
             ),
           ),
         ],
@@ -391,16 +349,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
 
   String _statusLabel() {
     switch (_connState) {
-      case svc.ConnectionState.connected:
-        return 'CONNECTED';
-      case svc.ConnectionState.connecting:
-        return 'CONNECTING';
-      case svc.ConnectionState.reconnecting:
-        return 'RECONNECTING';
-      case svc.ConnectionState.error:
-        return 'ERROR';
-      case svc.ConnectionState.disconnected:
-        return 'OFFLINE';
+      case svc.ConnectionState.connected:    return 'CONNECTED';
+      case svc.ConnectionState.connecting:   return 'CONNECTING';
+      case svc.ConnectionState.reconnecting: return 'RECONNECTING';
+      case svc.ConnectionState.error:        return 'ERROR';
+      case svc.ConnectionState.disconnected: return 'OFFLINE';
     }
   }
 }

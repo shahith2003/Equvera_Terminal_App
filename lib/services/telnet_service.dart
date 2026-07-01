@@ -132,12 +132,23 @@ class TelnetService {
 
   /// Called when raw bytes arrive from the server.
   void _onData(Uint8List data) {
-    // Filter out Telnet IAC (Interpret As Command) negotiation bytes.
-    // IAC = 0xFF. For simplicity we strip 3-byte IAC sequences.
     final cleaned = _stripTelnetIAC(data);
     if (cleaned.isNotEmpty) {
       onDataReceived?.call(cleaned);
     }
+  }
+
+  /// Detects whether a chunk of terminal data contains a "clear screen"
+  /// ANSI sequence, which menu-based servers send before redrawing.
+  static bool containsClearScreen(String data) {
+    // Common clear-screen / cursor-home sequences:
+    // ESC [ 2 J  -> clear entire screen
+    // ESC [ H    -> cursor to home position
+    // ESC c      -> full reset (some servers use this)
+    return data.contains('\x1b[2J') ||
+        data.contains('\x1b[H') ||
+        data.contains('\x1bc') ||
+        data.contains('\x1b[3J');
   }
 
   /// Strip Telnet control sequences (IAC negotiations).

@@ -7,14 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'services/app_state.dart';
-import 'utils/app_theme.dart';
+import 'services/theme_state.dart';
 import 'screens/connection_screen.dart';
 
 void main() async {
-  // Ensure Flutter bindings are initialized before calling async code.
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Lock app to portrait orientation (standard for terminal apps on phones).
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
@@ -22,18 +20,16 @@ void main() async {
     DeviceOrientation.landscapeRight,
   ]);
 
-  // Set the system navigation bar color to match our dark theme.
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: AppColors.background,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
+  // Initialize ThemeState early so we have colors before first frame
+  final themeState = ThemeState();
+  await themeState.init();
 
   runApp(
-    // ChangeNotifierProvider makes AppState available to all widgets.
-    ChangeNotifierProvider(
-      create: (_) => AppState()..init(), // Initialize on creation
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AppState()..init()),
+        ChangeNotifierProvider.value(value: themeState),
+      ],
       child: const EquveraTerminalApp(),
     ),
   );
@@ -44,13 +40,23 @@ class EquveraTerminalApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Watch AppState for theme changes.
-    final settings = context.watch<AppState>().settings;
+    // Rebuild MaterialApp whenever active theme changes
+    final ts = context.watch<ThemeState>();
+
+    // Update system UI bar colors to match theme
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness:
+      ts.active.appBackground.computeLuminance() < 0.5
+          ? Brightness.light
+          : Brightness.dark,
+      systemNavigationBarColor: ts.appBackground,
+    ));
 
     return MaterialApp(
       title: 'Equvera Terminal',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.buildTheme(dark: settings.darkMode),
+      theme: ts.buildMaterialTheme(),
       home: const ConnectionScreen(),
     );
   }

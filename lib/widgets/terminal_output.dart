@@ -1,26 +1,20 @@
 // widgets/terminal_output.dart
-// Renders the scrollable list of terminal lines with color coding.
-// Supports pinch-to-zoom font size and long-press copy.
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../models/terminal_line.dart';
-import '../utils/app_theme.dart';
+import '../services/theme_state.dart';
 
 class TerminalOutput extends StatefulWidget {
   final List<TerminalLine> lines;
-  final double fontSize;
   final bool showTimestamps;
-  final bool darkMode;
   final ValueChanged<double> onFontSizeChanged;
 
   const TerminalOutput({
     super.key,
     required this.lines,
-    required this.fontSize,
     required this.showTimestamps,
-    required this.darkMode,
     required this.onFontSizeChanged,
   });
 
@@ -31,19 +25,10 @@ class TerminalOutput extends StatefulWidget {
 class _TerminalOutputState extends State<TerminalOutput> {
   final ScrollController _scrollController = ScrollController();
   double _baseFontSize = 13;
-  double _currentFontSize = 13;
-
-  @override
-  void initState() {
-    super.initState();
-    _baseFontSize = widget.fontSize;
-    _currentFontSize = widget.fontSize;
-  }
 
   @override
   void didUpdateWidget(TerminalOutput oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Auto-scroll to bottom when new lines are added
     if (widget.lines.length != oldWidget.lines.length) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
@@ -59,29 +44,20 @@ class _TerminalOutputState extends State<TerminalOutput> {
     }
   }
 
-  /// Returns the color for a terminal line type.
-  Color _colorForType(LineType type) {
+  Color _colorForType(LineType type, ThemeState ts) {
     switch (type) {
-      case LineType.received:
-        return AppColors.terminalText;
-      case LineType.sent:
-        return AppColors.sentText;
-      case LineType.system:
-        return AppColors.systemText;
-      case LineType.error:
-        return AppColors.errorText;
+      case LineType.received: return ts.terminalText;
+      case LineType.sent:     return ts.terminalSentText;
+      case LineType.system:   return ts.terminalSystemText;
+      case LineType.error:    return ts.terminalErrorText;
     }
   }
 
-  /// Long-press handler: copies all terminal text to clipboard.
-  void _copyTerminalText() {
+  void _copyTerminalText(BuildContext context) {
     final all = widget.lines.map((l) => l.text).join('\n');
     Clipboard.setData(ClipboardData(text: all));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Terminal text copied to clipboard'),
-        duration: Duration(seconds: 2),
-      ),
+      const SnackBar(content: Text('Terminal text copied'), duration: Duration(seconds: 2)),
     );
   }
 
@@ -93,99 +69,77 @@ class _TerminalOutputState extends State<TerminalOutput> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = widget.darkMode
-        ? AppColors.background
-        : AppColors.lightTerminalBg;
+    final ts = context.watch<ThemeState>();
+    final fontSize = ts.terminalFontSize;
 
     return GestureDetector(
-      // Long press → copy all text
-      onLongPress: _copyTerminalText,
-      // Pinch zoom → change font size
-      onScaleStart: (details) {
-        _baseFontSize = _currentFontSize;
-      },
+      onLongPress: () => _copyTerminalText(context),
+      onScaleStart: (_) => _baseFontSize = fontSize,
       onScaleUpdate: (details) {
         final newSize = (_baseFontSize * details.scale).clamp(8.0, 28.0);
-        if ((newSize - _currentFontSize).abs() > 0.3) {
-          setState(() => _currentFontSize = newSize);
+        if ((newSize - fontSize).abs() > 0.3) {
           widget.onFontSizeChanged(newSize);
         }
       },
       child: Container(
-        color: bgColor,
+        color: ts.terminalBackground,
         child: widget.lines.isEmpty
-            ? _buildEmptyState()
+            ? _buildEmptyState(ts)
             : ListView.builder(
           controller: _scrollController,
           padding: const EdgeInsets.all(8),
           itemCount: widget.lines.length,
           itemBuilder: (context, index) {
             final line = widget.lines[index];
-            return _buildLine(line);
+            return _buildLine(line, ts, fontSize);
           },
         ),
       ),
     );
   }
 
-  Widget _buildLine(TerminalLine line) {
-    final color = _colorForType(line.type);
+  Widget _buildLine(TerminalLine line, ThemeState ts, double fontSize) {
+    final color = _colorForType(line.type, ts);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: RichText(
-        text: TextSpan(
-          children: [
-            // Optional timestamp prefix
-            if (widget.showTimestamps)
-              TextSpan(
-                text: '[${_formatTime(line.timestamp)}] ',
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: _currentFontSize * 0.85,
-                  color: AppColors.labelText,
-                ),
-              ),
+        text: TextSpan(children: [
+          if (widget.showTimestamps)
             TextSpan(
-              text: line.text,
+              text: '[${_fmt(line.timestamp)}] ',
               style: GoogleFonts.jetBrainsMono(
-                fontSize: _currentFontSize,
-                color: color,
-                height: 1.4,
-              ),
+                  fontSize: fontSize * 0.85, color: ts.appLabelText),
             ),
-          ],
-        ),
+          TextSpan(
+            text: line.text,
+            style: GoogleFonts.jetBrainsMono(
+                fontSize: fontSize, color: color, height: 1.4),
+          ),
+        ]),
       ),
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(ThemeState ts) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.terminal, size: 48, color: AppColors.primaryFaint),
+          Icon(Icons.terminal, size: 48, color: ts.appPrimaryFaint),
           const SizedBox(height: 12),
-          Text(
-            'TERMINAL READY',
-            style: AppTheme.terminalStyle(
-              color: AppColors.primaryFaint,
-              fontSize: 13,
-            ),
-          ),
+          Text('TERMINAL READY',
+              style: GoogleFonts.jetBrainsMono(
+                  fontSize: 13, color: ts.appPrimaryFaint)),
           const SizedBox(height: 4),
-          Text(
-            'Awaiting connection...',
-            style: AppTheme.terminalStyle(
-              color: AppColors.border,
-              fontSize: 11,
-            ),
-          ),
+          Text('Awaiting connection...',
+              style: GoogleFonts.jetBrainsMono(
+                  fontSize: 11, color: ts.appBorder)),
         ],
       ),
     );
   }
 
-  String _formatTime(DateTime dt) =>
+  String _fmt(DateTime dt) =>
       '${dt.hour.toString().padLeft(2, '0')}:'
           '${dt.minute.toString().padLeft(2, '0')}:'
           '${dt.second.toString().padLeft(2, '0')}';

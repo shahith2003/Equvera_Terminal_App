@@ -1,20 +1,13 @@
 // widgets/status_indicator.dart
-// A small blinking dot that shows the current connection state.
-
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../services/telnet_service.dart' as svc;
-import '../utils/app_theme.dart';
+import '../services/theme_state.dart';
 
 class StatusIndicator extends StatefulWidget {
   final svc.ConnectionState state;
   final String label;
-
-  const StatusIndicator({
-    super.key,
-    required this.state,
-    required this.label,
-  });
-
+  const StatusIndicator({super.key, required this.state, required this.label});
   @override
   State<StatusIndicator> createState() => _StatusIndicatorState();
 }
@@ -28,29 +21,21 @@ class _StatusIndicatorState extends State<StatusIndicator>
   void initState() {
     super.initState();
     _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    )..repeat(reverse: true);
+        vsync: this, duration: const Duration(milliseconds: 800))
+      ..repeat(reverse: true);
     _opacity = Tween<double>(begin: 0.3, end: 1.0).animate(_controller);
   }
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  void dispose() { _controller.dispose(); super.dispose(); }
 
-  Color _stateColor() {
+  Color _stateColor(ThemeState ts) {
     switch (widget.state) {
-      case svc.ConnectionState.connected:
-        return AppColors.statusConnected;
+      case svc.ConnectionState.connected:    return ts.statusConnected;
       case svc.ConnectionState.connecting:
-      case svc.ConnectionState.reconnecting:
-        return AppColors.statusConnecting;
-      case svc.ConnectionState.error:
-        return AppColors.statusError;
-      case svc.ConnectionState.disconnected:
-        return AppColors.statusDisconnected;
+      case svc.ConnectionState.reconnecting: return ts.statusConnecting;
+      case svc.ConnectionState.error:        return ts.statusError;
+      case svc.ConnectionState.disconnected: return ts.statusDisconnected;
     }
   }
 
@@ -60,36 +45,26 @@ class _StatusIndicatorState extends State<StatusIndicator>
 
   @override
   Widget build(BuildContext context) {
-    final color = _stateColor();
+    final ts = context.watch<ThemeState>();
+    final color = _stateColor(ts);
     final dot = Container(
-      width: 8,
-      height: 8,
+      width: 8, height: 8,
       decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
+        color: color, shape: BoxShape.circle,
         boxShadow: [
           if (widget.state == svc.ConnectionState.connected)
             BoxShadow(color: color.withAlpha(150), blurRadius: 6),
         ],
       ),
     );
-
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _shouldBlink
-            ? FadeTransition(opacity: _opacity, child: dot)
-            : dot,
+        _shouldBlink ? FadeTransition(opacity: _opacity, child: dot) : dot,
         const SizedBox(width: 6),
-        Text(
-          widget.label,
-          style: TextStyle(
-            color: color,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 1.2,
-          ),
-        ),
+        Text(widget.label,
+            style: TextStyle(color: color, fontSize: 11,
+                fontWeight: FontWeight.w600, letterSpacing: 1.2)),
       ],
     );
   }
