@@ -1,7 +1,8 @@
 // widgets/touch_terminal.dart
 // Renders terminal output as a single scrollable text buffer.
-// Never rebuilds existing lines — only appends new ones.
-// Single tap = move cursor, pinch = zoom, long press = copy.
+// Tap = focus only (no bytes sent to server).
+// Pinch = zoom font size.
+// Long press = copy all text.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,8 +38,6 @@ class TouchTerminal extends StatefulWidget {
 class _TouchTerminalState extends State<TouchTerminal> {
   final ScrollController _scrollController = ScrollController();
   double _baseFontSize = 13;
-
-  // Only scroll to bottom when user is already near the bottom
   bool _autoScroll = true;
 
   @override
@@ -47,7 +46,7 @@ class _TouchTerminalState extends State<TouchTerminal> {
     _scrollController.addListener(() {
       if (!_scrollController.hasClients) return;
       final pos = _scrollController.position;
-      // If user scrolled up more than 100px from bottom, pause auto-scroll
+      // Pause auto-scroll if user scrolled up more than 100px from bottom
       _autoScroll = (pos.maxScrollExtent - pos.pixels) < 100;
     });
   }
@@ -55,8 +54,8 @@ class _TouchTerminalState extends State<TouchTerminal> {
   @override
   void didUpdateWidget(TouchTerminal oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Only scroll if new lines were added AND user is near bottom
-    if (widget.lines.length > oldWidget.lines.length && _autoScroll) {
+    // Scroll to bottom when new lines arrive and user is near the bottom
+    if (widget.lines.length != oldWidget.lines.length && _autoScroll) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(
@@ -65,31 +64,6 @@ class _TouchTerminalState extends State<TouchTerminal> {
         }
       });
     }
-  }
-
-  double get _charWidth => (context.read<ThemeState>().terminalFontSize) * 0.601;
-  double get _charHeight => (context.read<ThemeState>().terminalFontSize) * 1.4;
-
-  void _onTapDown(TapDownDetails details, ThemeState ts) {
-    if (widget.lines.isEmpty) return;
-
-    final scrollOffset = _scrollController.hasClients
-        ? _scrollController.offset
-        : 0.0;
-
-    final tapX = (details.localPosition.dx - 8).clamp(0.0, double.infinity);
-    final tapY = details.localPosition.dy;
-
-    final bytes = widget.cursorTracker.buildMoveSequence(
-      tapX: tapX,
-      tapY: tapY,
-      charWidth: _charWidth,
-      charHeight: _charHeight,
-      scrollOffset: scrollOffset,
-      totalLines: widget.lines.length,
-    );
-
-    if (bytes.isNotEmpty) widget.onTapMove(bytes);
   }
 
   void _onLongPress() {
@@ -111,14 +85,17 @@ class _TouchTerminalState extends State<TouchTerminal> {
 
   @override
   Widget build(BuildContext context) {
-    final ts = context.watch<ThemeState>();
+    final ts = context.read<ThemeState>();
 
     if (widget.lines.isEmpty) {
       return _buildEmptyState(ts);
     }
 
     return GestureDetector(
-      onTapDown: (d) => _onTapDown(d, ts),
+      // Tap only gives focus — does NOT send any bytes to the server.
+      // Sending cursor-move bytes on tap was causing the server to redraw
+      // the screen, which duplicated the terminal content.
+      onTap: () => FocusScope.of(context).unfocus(),
       onLongPress: _onLongPress,
       onScaleStart: (_) => _baseFontSize = ts.terminalFontSize,
       onScaleUpdate: (details) {
@@ -134,8 +111,6 @@ class _TouchTerminalState extends State<TouchTerminal> {
         child: SingleChildScrollView(
           controller: _scrollController,
           padding: const EdgeInsets.all(8),
-          // RepaintBoundary = the scroll area repaints independently
-          // from the rest of the screen
           child: RepaintBoundary(
             child: _TerminalBuffer(
               lines: widget.lines,
@@ -157,17 +132,23 @@ class _TouchTerminalState extends State<TouchTerminal> {
           children: [
             Icon(Icons.terminal, size: 48, color: ts.appPrimaryFaint),
             const SizedBox(height: 12),
-            Text('TERMINAL READY',
-                style: GoogleFonts.jetBrainsMono(
-                    fontSize: 13, color: ts.appPrimaryFaint)),
+            Text(
+              'TERMINAL READY',
+              style: GoogleFonts.jetBrainsMono(
+                  fontSize: 13, color: ts.appPrimaryFaint),
+            ),
             const SizedBox(height: 4),
-            Text('Awaiting connection...',
-                style: GoogleFonts.jetBrainsMono(
-                    fontSize: 11, color: ts.appBorder)),
+            Text(
+              'Awaiting connection...',
+              style: GoogleFonts.jetBrainsMono(
+                  fontSize: 11, color: ts.appBorder),
+            ),
             const SizedBox(height: 16),
-            Text('TAP to move cursor  •  PINCH to zoom  •  HOLD to copy',
-                style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10, color: ts.appLabelText)),
+            Text(
+              'PINCH to zoom  •  HOLD to copy',
+              style: GoogleFonts.jetBrainsMono(
+                  fontSize: 10, color: ts.appLabelText),
+            ),
           ],
         ),
       ),
@@ -175,10 +156,9 @@ class _TouchTerminalState extends State<TouchTerminal> {
   }
 }
 
-// ── Terminal buffer widget ────────────────────────────────────────────────────
-// This widget renders ALL lines as a single Column.
-// Flutter's Column never re-renders existing children when new ones are added
-// at the bottom — only the new child is laid out and painted.
+// ── Terminal buffer ───────────────────────────────────────────────────────────
+// Renders all lines as a single Column. Flutter only lays out new children
+// when they are added — existing lines are never re-rendered.
 
 class _TerminalBuffer extends StatelessWidget {
   final List<TerminalLine> lines;
@@ -193,10 +173,14 @@ class _TerminalBuffer extends StatelessWidget {
 
   Color _colorForType(LineType type) {
     switch (type) {
-      case LineType.received: return ts.terminalText;
-      case LineType.sent:     return ts.terminalSentText;
-      case LineType.system:   return ts.terminalSystemText;
-      case LineType.error:    return ts.terminalErrorText;
+      case LineType.received:
+        return ts.terminalText;
+      case LineType.sent:
+        return ts.terminalSentText;
+      case LineType.system:
+        return ts.terminalSystemText;
+      case LineType.error:
+        return ts.terminalErrorText;
     }
   }
 
@@ -219,9 +203,8 @@ class _TerminalBuffer extends StatelessWidget {
 }
 
 // ── Single terminal line ──────────────────────────────────────────────────────
-// Each line is its own widget with a const-friendly structure.
-// Because it has no state and its inputs don't change after creation,
-// Flutter skips re-rendering it when the parent rebuilds.
+// StatelessWidget with fixed inputs — Flutter skips re-rendering it
+// unless its inputs actually change.
 
 class _TerminalLine extends StatelessWidget {
   final TerminalLine line;
